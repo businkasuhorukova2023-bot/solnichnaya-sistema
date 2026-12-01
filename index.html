@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#070312">
 <title>Солнечная система — 3D модель</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='14' fill='%23ffb347'/%3E%3C/svg%3E">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%;overflow:hidden;font-family:'Segoe UI',system-ui,sans-serif}
@@ -78,9 +77,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:17px;heigh
 .load-orb{width:70px;height:70px;border-radius:50%;background:radial-gradient(circle at 32% 30%,#ffe9b0,#ffb347 45%,#c2410c 92%);box-shadow:0 0 30px rgba(255,179,71,.9);animation:pulse 2.2s ease-in-out infinite}
 @keyframes pulse{0%,100%{box-shadow:0 0 24px rgba(255,179,71,.8)}50%{box-shadow:0 0 46px rgba(255,179,71,1)}}
 #loader h2{font-size:19px;font-weight:800;background:linear-gradient(90deg,#f2edff,#8fd8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
-#loadbar{width:min(280px,66vw);height:5px;border-radius:3px;background:#1a1038;overflow:hidden;border:1px solid #2b1b52}
-#loadbar i{display:block;height:100%;width:0;background:linear-gradient(135deg,#8b5cf6,#38bdf8);transition:width .3s}
-#loadmsg{font-size:12px;color:#6f639e;font-weight:600}
 @media (max-width:900px){
   main{flex-direction:column}
   #panel{flex:0 0 auto;max-height:36dvh;border-left:none;border-top:1px solid #3d2a70;padding:10px 12px 16px}
@@ -93,8 +89,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:17px;heigh
 <div id="loader">
   <div class="load-orb"></div>
   <h2>Солнечная система</h2>
-  <div id="loadbar"><i></i></div>
-  <div id="loadmsg">Загружаем фото планет…</div>
 </div>
 <div id="app">
   <header>
@@ -155,7 +149,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:17px;heigh
         <button class="btn" id="bReset">↺ Сброс</button>
         <button class="btn" id="bShot">📷 PNG-кадр</button>
       </div>
-      <div class="pfoot">Настоящие фото NASA · 13 спутников · © 2026 Сергей</div>
+      <div class="pfoot">Процедурные текстуры · 13 спутников · © 2026 Сергей</div>
     </section>
   </main>
 </div>
@@ -166,41 +160,38 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:17px;heigh
 "use strict";
 if(!window.THREE){document.getElementById("loadmsg").textContent="Нет 3D-движка — проверьте интернет";return;}
 
-var CDN="https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/";
-var CDN2="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/";
-
 var BODIES=[
- {key:"sun",name:"Солнце",type:"Звезда",color:"#ffb347",size:6.5,r:0,period:1,tex:CDN+"sun.jpg",
+ {key:"sun",name:"Солнце",type:"Звезда",color:"#ffb347",size:6.5,r:0,period:1,
   d:"Жёлтый карлик — сердце системы, 99,86% всей массы. Каждую секунду 600 млн тонн водорода превращаются в гелий.",
   diam:"1 392 700 км",day:"25 суток",year:"—",temp:"+5 500 °C",moons:"8 планет",dist:"0 а.е."},
- {key:"mercury",name:"Меркурий",type:"Планета",color:"#b8a89a",size:0.55,r:16,period:1760,tex:CDN+"mercury.jpg",
+ {key:"mercury",name:"Меркурий",type:"Планета",color:"#b8a89a",size:0.55,r:16,period:1760,
   d:"Самая быстрая и самая маленькая планета: год длится 88 дней, а перепад температур за сутки — 600 градусов.",
   diam:"4 879 км",day:"58,6 суток",year:"88 дней",temp:"−173…+427 °C",moons:"0",dist:"0,39 а.е."},
- {key:"venus",name:"Венера",type:"Планета",color:"#e8c46a",size:1.45,r:22,period:4500,tex:CDN+"venus.jpg",
+ {key:"venus",name:"Венера",type:"Планета",color:"#e8c46a",size:1.45,r:22,period:4500,
   d:"Самая горячая планета: +464 °C под облаками серной кислоты. Вращается назад — Солнце здесь восходит на западе.",
   diam:"12 104 км",day:"243 суток",year:"225 дней",temp:"+464 °C",moons:"0",dist:"0,72 а.е."},
- {key:"earth",name:"Земля",type:"Планета",color:"#3f8efc",size:1.5,r:29,period:7305,tex:CDN+"earth.jpg",
+ {key:"earth",name:"Земля",type:"Планета",color:"#3f8efc",size:1.5,r:29,period:7305,
   d:"Единственный известный мир с жизнью. 71% поверхности — океан, на ночной стороне видны огни городов.",
   diam:"12 742 км",day:"24 часа",year:"365,25 дней",temp:"+15 °C",moons:"1 · Луна",dist:"1 а.е."},
- {key:"mars",name:"Марс",type:"Планета",color:"#e0603a",size:0.8,r:37,period:13740,tex:CDN+"mars.jpg",
+ {key:"mars",name:"Марс",type:"Планета",color:"#e0603a",size:0.8,r:37,period:13740,
   d:"Красная планета с вулканом Олимп высотой 21 км — втрое выше Эвереста. Пыль окрашивает небо в ржавый цвет.",
   diam:"6 779 км",day:"24,6 часа",year:"687 дней",temp:"−63 °C",moons:"2",dist:"1,52 а.е."},
- {key:"jupiter",name:"Юпитер",type:"Газовый гигант",color:"#d9a066",size:4.2,r:62,period:86660,tex:CDN+"jupiter.jpg",
+ {key:"jupiter",name:"Юпитер",type:"Газовый гигант",color:"#d9a066",size:4.2,r:62,period:86660,
   d:"Гигант, в который поместились бы 1 300 Земель. Большое Красное Пятно — шторм размером с планету, бушует 350 лет.",
   diam:"139 820 км",day:"9,9 часа",year:"11,9 лет",temp:"−108 °C",moons:"95 · в модели 4",dist:"5,2 а.е."},
- {key:"saturn",name:"Сатурн",type:"Газовый гигант",color:"#e8d191",size:3.6,r:80,period:215180,tex:CDN+"saturn.jpg",
+ {key:"saturn",name:"Сатурн",type:"Газовый гигант",color:"#e8d191",size:3.6,r:80,period:215180,
   d:"Властелин колец: миллиарды глыб льда от песчинки до дома. Плотность меньше воды — Сатурн мог бы плавать.",
   diam:"116 460 км",day:"10,7 часа",year:"29,5 лет",temp:"−139 °C",moons:"146 · в модели 3",dist:"9,5 а.е."},
- {key:"uranus",name:"Уран",type:"Ледяной гигант",color:"#7fd8d8",size:2.2,r:97,period:613740,tex:CDN+"uranus.jpg",
+ {key:"uranus",name:"Уран",type:"Ледяной гигант",color:"#7fd8d8",size:2.2,r:97,period:613740,
   d:"Лежит на боку: ось наклонена на 98°. Каждый полюс по 42 года освещён и 42 года во тьме.",
   diam:"50 724 км",day:"17,2 часа",year:"84 года",temp:"−197 °C",moons:"28 · в модели 2",dist:"19,2 а.е."},
- {key:"neptune",name:"Нептун",type:"Ледяной гигант",color:"#3f66fc",size:2.1,r:112,period:1203800,tex:CDN+"neptune.jpg",
+ {key:"neptune",name:"Нептун",type:"Ледяной гигант",color:"#3f66fc",size:2.1,r:112,period:1203800,
   d:"Самые свирепые ветры системы — до 2 100 км/ч. Открыт «на кончике пера»: сначала рассчитан, потом найден.",
   diam:"49 244 км",day:"16,1 часа",year:"165 лет",temp:"−201 °C",moons:"16 · в модели 1",dist:"30,1 а.е."}
 ];
 
 var MOONS=[
- {p:3,n:"Луна",s:0.4,d:3.2,pd:540,tex:CDN+"moon.jpg",c:"#cfcfd6",
+ {p:3,n:"Луна",s:0.4,d:3.2,pd:540,c:"#cfcfd6",
   d:"Пятый по величине спутник системы. Стабилизирует наклон земной оси, создаёт приливы и удаляется от Земли на 3,8 см в год.",
   diam:"3 474 км",per:"27,3 суток"},
  {p:4,n:"Фобос",s:0.28,d:2.0,pd:180,c:"#9a8a80",
@@ -250,7 +241,6 @@ var planetGroups=[],planetMeshes=[],orbitLines=[],moonMeshes=[],moonPivots=[],la
 var sunMesh,clouds,belt,beltData=[],cometGroup,cometHead,cometTail,tailPos,tailCol,cometTheta=0.4,cometTrail=[];
 var starLayers=[],tmpV,tmpV2,dummy;
 var clickMeshes=[];
-var loaded=0,total=0,loaderDone=false;
 
 function boot(){
   tmpV=new THREE.Vector3();tmpV2=new THREE.Vector3();dummy=new THREE.Object3D();
@@ -266,11 +256,120 @@ function boot(){
   buildUI();bindControls();bindPointer();applyState(state,true);
   onResize();window.addEventListener("resize",onResize);
   requestAnimationFrame(tick);
+  setTimeout(function(){document.getElementById("loader").classList.add("gone");},800);
 }
 
 function buildLights(){
   scene.add(new THREE.AmbientLight(0x33265e,1.1));
   var l=new THREE.PointLight(0xfff0d0,2.3,1200,1.4);scene.add(l);
+}
+
+function noise(x,y){return Math.sin(x*12.9898+y*78.233)*43758.5453%1;}
+
+function genTexture(w,h,fn){
+  var c=document.createElement("canvas");c.width=w;c.height=h;
+  var x=c.getContext("2d"),img=x.createImageData(w,h),d=img.data;
+  for(var y=0;y<h;y++)for(var i=0;i<w;i++){
+    var rgb=fn(i/w,y/h);
+    var idx=(y*w+i)*4;
+    d[idx]=rgb[0];d[idx+1]=rgb[1];d[idx+2]=rgb[2];d[idx+3]=255;
+  }
+  x.putImageData(img,0,0);
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;
+}
+
+function sunTex(){
+  return genTexture(512,256,function(u,v){
+    var n=noise(u*20,v*20)*0.3+noise(u*40,v*40)*0.15;
+    var r=255,g=180+n*75,b=70+n*50;
+    return [r,g,b];
+  });
+}
+
+function mercuryTex(){
+  return genTexture(256,128,function(u,v){
+    var n=noise(u*30,v*30)*0.4+noise(u*60,v*60)*0.2;
+    var base=140+n*60;
+    return [base,base-10,base-20];
+  });
+}
+
+function venusTex(){
+  return genTexture(256,128,function(u,v){
+    var n=noise(u*15,v*15)*0.3+noise(u*25,v*25)*0.2;
+    var r=230+n*25,g=200+n*30,b=150+n*20;
+    return [r,g,b];
+  });
+}
+
+function earthTex(){
+  return genTexture(512,256,function(u,v){
+    var lat=(v-0.5)*Math.PI;
+    var n=noise(u*8,v*8)*0.5+noise(u*16,v*16)*0.3+noise(u*32,v*32)*0.1;
+    var continent=noise(u*3+0.5,v*3+0.3)*0.6+noise(u*6+1.2,v*6+0.8)*0.3;
+    if(continent>0.3){
+      var g=100+n*80,r=80+n*40,b=60+n*30;
+      if(Math.abs(lat)>1.2){r=240;g=245;b=250;}
+      return [r,g,b];
+    }else{
+      var r=30+n*40,g=80+n*60,b=180+n*40;
+      return [r,g,b];
+    }
+  });
+}
+
+function marsTex(){
+  return genTexture(256,128,function(u,v){
+    var lat=(v-0.5)*Math.PI;
+    var n=noise(u*20,v*20)*0.4+noise(u*40,v*40)*0.2;
+    var r=180+n*40,g=80+n*30,b=50+n*20;
+    if(Math.abs(lat)>1.3){r=220;g=210;b=200;}
+    return [r,g,b];
+  });
+}
+
+function jupiterTex(){
+  return genTexture(512,256,function(u,v){
+    var band=Math.sin(v*Math.PI*12)*0.5+0.5;
+    var n=noise(u*10,v*10)*0.2;
+    var r=200+band*40+n*20,g=160+band*30+n*20,b=120+band*20+n*10;
+    if(v>0.6&&v<0.65&&u>0.3&&u<0.4){r=200;g=80;b=60;}
+    return [r,g,b];
+  });
+}
+
+function saturnTex(){
+  return genTexture(512,256,function(u,v){
+    var band=Math.sin(v*Math.PI*10)*0.5+0.5;
+    var n=noise(u*8,v*8)*0.15;
+    var r=220+band*20+n*15,g=200+band*15+n*10,b=160+band*10+n*10;
+    return [r,g,b];
+  });
+}
+
+function uranusTex(){
+  return genTexture(256,128,function(u,v){
+    var n=noise(u*10,v*10)*0.2;
+    var r=130+n*20,g=210+n*20,b=215+n*15;
+    return [r,g,b];
+  });
+}
+
+function neptuneTex(){
+  return genTexture(256,128,function(u,v){
+    var n=noise(u*12,v*12)*0.25;
+    var r=60+n*30,g=100+n*40,b=220+n*30;
+    return [r,g,b];
+  });
+}
+
+function moonTex(base){
+  return genTexture(128,64,function(u,v){
+    var n=noise(u*20,v*20)*0.3+noise(u*40,v*40)*0.15;
+    var col=new THREE.Color(base);
+    var r=col.r*255*(0.7+n*0.3),g=col.g*255*(0.7+n*0.3),b=col.b*255*(0.7+n*0.3);
+    return [r,g,b];
+  });
 }
 
 function glowTex(hex){
@@ -305,31 +404,11 @@ function buildStars(){
   }
 }
 
-function loadTex(url,onOK){
-  total++;
-  var t=new THREE.Texture();
-  var img=new Image();img.crossOrigin="anonymous";
-  img.onload=function(){t.image=img;t.needsUpdate=true;t.encoding=THREE.sRGBEncoding;if(onOK)onOK(t);done();};
-  img.onerror=function(){done();};
-  img.src=url;return t;
-}
-function done(){
-  loaded++;
-  var bar=document.querySelector("#loadbar i");
-  bar.style.width=Math.round(loaded/Math.max(total,1)*100)+"%";
-  document.getElementById("loadmsg").textContent="Загружено "+loaded+" из "+total+" текстур";
-  if(!loaderDone&&loaded>=total){
-    loaderDone=true;
-    setTimeout(function(){document.getElementById("loader").classList.add("gone");},400);
-  }
-}
-
 function buildSun(){
   var geo=new THREE.SphereGeometry(1,48,32);
-  sunMesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xffb347}));
+  sunMesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:sunTex()}));
   sunMesh.scale.setScalar(6.5);sunMesh.userData={type:"planet",idx:0};
   scene.add(sunMesh);clickMeshes.push(sunMesh);
-  loadTex(BODIES[0].tex,function(t){sunMesh.material.map=t;sunMesh.material.needsUpdate=true;});
   var core=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(0xffb347),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
   core.scale.set(24,24,1);scene.add(core);
   var glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(0xff7a2e),transparent:true,opacity:.7,blending:THREE.AdditiveBlending,depthWrite:false}));
@@ -342,27 +421,24 @@ function buildPlanets(){
   var p=ringGeo.attributes.position,uv=ringGeo.attributes.uv;
   for(var i=0;i<p.count;i++){var rr=Math.sqrt(p.getX(i)*p.getX(i)+p.getY(i)*p.getY(i));uv.setXY(i,(rr-1.4)/0.9,0.5);}
   var orbitMat=new THREE.LineBasicMaterial({color:0x8b5cf6,transparent:true,opacity:.25});
+  var texGens={sun:sunTex,mercury:mercuryTex,venus:venusTex,earth:earthTex,mars:marsTex,jupiter:jupiterTex,saturn:saturnTex,uranus:uranusTex,neptune:neptuneTex};
 
   for(var idx=1;idx<BODIES.length;idx++){
     var b=BODIES[idx];
     var grp=new THREE.Group();scene.add(grp);planetGroups.push(grp);
-    var mat=new THREE.MeshStandardMaterial({color:b.color,roughness:.9,metalness:.02});
-    if(b.key==="earth"){mat.emissive=new THREE.Color(0xffffff);mat.emissiveIntensity=0.25;}
+    var mat=new THREE.MeshStandardMaterial({map:texGens[b.key](),roughness:.9,metalness:.02});
+    if(b.key==="earth"){mat.emissive=new THREE.Color(0x112244);mat.emissiveIntensity=0.15;}
     var mesh=new THREE.Mesh(sphere,mat);mesh.scale.setScalar(b.size);
     mesh.userData={type:"planet",idx:idx};
     grp.add(mesh);planetMeshes.push(mesh);clickMeshes.push(mesh);
-    loadTex(b.tex,function(m){return function(t){m.material.map=t;m.material.needsUpdate=true;};}(mesh));
     if(b.key==="earth"){
-      loadTex(CDN2+"earth_lights_2048.png",function(m){return function(t){m.material.emissiveMap=t;m.material.needsUpdate=true;};}(mesh));
-      var cm=new THREE.Mesh(new THREE.SphereGeometry(1.02,40,26),new THREE.MeshStandardMaterial({transparent:true,opacity:.85,depthWrite:false}));
+      var cm=new THREE.Mesh(new THREE.SphereGeometry(1.03,40,26),new THREE.MeshStandardMaterial({transparent:true,opacity:.4,depthWrite:false,color:0xffffff}));
       cm.scale.setScalar(b.size);grp.add(cm);clouds=cm;
-      loadTex(CDN+"earthcloud.png",function(t){cm.material.map=t;cm.material.needsUpdate=true;});
     }
     if(b.key==="saturn"){
-      var rm=new THREE.MeshBasicMaterial({transparent:true,side:THREE.DoubleSide,depthWrite:false,opacity:.95,color:0xe8d191});
+      var rm=new THREE.MeshBasicMaterial({color:0xe8d191,transparent:true,side:THREE.DoubleSide,depthWrite:false,opacity:.85});
       var ring=new THREE.Mesh(ringGeo,rm);ring.scale.setScalar(b.size);ring.rotation.x=Math.PI/2-0.35;
       grp.add(ring);
-      loadTex(CDN+"saturnring.png",function(t){rm.map=t;rm.color.set(0xffffff);rm.needsUpdate=true;});
     }
     if(b.key==="uranus"){
       var ur=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color:0x9fd8d8,transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false}));
@@ -380,13 +456,12 @@ function buildMoons(){
   for(var i=0;i<MOONS.length;i++){
     var mn=MOONS[i],grp=planetGroups[mn.p-1];
     var piv=new THREE.Group();grp.add(piv);
-    var mat=new THREE.MeshStandardMaterial({color:mn.c,roughness:1});
+    var mat=new THREE.MeshStandardMaterial({map:moonTex(mn.c),roughness:1});
     var mesh=new THREE.Mesh(sphere,mat);
     mesh.scale.setScalar(mn.s*2.2);mesh.position.x=mn.d;
     mesh.userData={type:"moon",idx:i};
     piv.add(mesh);moonMeshes.push(mesh);moonPivots.push({piv:piv,pd:mn.pd,off:Math.random()*6.28});
     clickMeshes.push(mesh);
-    if(mn.tex)loadTex(mn.tex,function(m){return function(t){m.material.map=t;m.material.needsUpdate=true;};}(mesh));
   }
 }
 
