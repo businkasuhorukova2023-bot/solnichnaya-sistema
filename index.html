@@ -1,0 +1,1744 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+
+type BodyId =
+  | "sun"
+  | "mercury"
+  | "venus"
+  | "earth"
+  | "mars"
+  | "jupiter"
+  | "saturn"
+  | "uranus"
+  | "neptune";
+
+interface RingPalette {
+  base: [number, number, number];
+  bands: Array<[number, number, number]>;
+  grainFreq: number;
+}
+
+interface BodyInfo {
+  id: string;
+  name: string;
+  tagline: string;
+  overview: string;
+  facts: Array<[string, string]>;
+  accent: string;
+}
+
+interface PlanetConfig extends BodyInfo {
+  radius: number;
+  orbitRadius: number;
+  /** Секунд на один оборот вокруг Солнца. */
+  orbitPeriod: number;
+  /** Секунд на один оборот вокруг оси; отрицательное — обратное вращение. */
+  spinPeriod: number;
+  tilt: number;
+  texture: string;
+  viewDistance: number;
+  atmosphere?: { color: string; strength: number; scale: number };
+  rings?: { inner: number; outer: number; opacity: number; palette: RingPalette };
+}
+
+const SUN_INFO: BodyInfo & { radius: number; viewDistance: number } = {
+  id: "sun",
+  name: "Солнце",
+  tagline: "Звезда системы",
+  overview:
+    "В недрах Солнца каждую секунду около 600 млн тонн водорода превращаются в гелий. Его масса — 99,86 % всей Солнечной системы.",
+  facts: [
+    ["Тип", "Жёлтый карлик G2V"],
+    ["Возраст", "≈ 4,6 млрд лет"],
+    ["Температура поверхности", "≈ 5 500 °C"],
+    ["Доля массы системы", "99,86 %"],
+  ],
+  accent: "#fbbf24",
+  radius: 4.2,
+  viewDistance: 15,
+};
+
+const PLANETS: PlanetConfig[] = [
+  {
+    id: "mercury",
+    name: "Меркурий",
+    tagline: "Ближайшая к Солнцу",
+    overview:
+      "Самая маленькая планета системы. Без атмосферы её поверхность за сутки раскаляется днём и вымерзает ночью.",
+    facts: [
+      ["Год", "88 земных суток"],
+      ["Сутки", "176 земных суток"],
+      ["Температура", "от −180 до +430 °C"],
+      ["Спутники", "нет"],
+    ],
+    accent: "#a8a29e",
+    radius: 0.42,
+    orbitRadius: 9.5,
+    orbitPeriod: 27,
+    spinPeriod: 280,
+    tilt: 0.03,
+    texture: "/textures/mercury.jpg",
+    viewDistance: 2.1,
+  },
+  {
+    id: "venus",
+    name: "Венера",
+    tagline: "Утренняя звезда",
+    overview:
+      "Плотная углекислотная атмосфера с облаками серной кислоты создала на Венере самый жаркий климат в системе.",
+    facts: [
+      ["Год", "225 земных суток"],
+      ["Давление", "в 92 раза земного"],
+      ["Температура", "≈ 465 °C"],
+      ["Вращение", "обратное"],
+    ],
+    accent: "#fcd34d",
+    radius: 0.78,
+    orbitRadius: 13.5,
+    orbitPeriod: 42,
+    spinPeriod: -400,
+    tilt: 2.6,
+    texture: "/textures/venus.jpg",
+    viewDistance: 2.9,
+    atmosphere: { color: "#ffe4a8", strength: 0.55, scale: 1.04 },
+  },
+  {
+    id: "earth",
+    name: "Земля",
+    tagline: "Наш дом",
+    overview:
+      "Единственный известный мир с жидкой водой и жизнью. На ночной стороне видны огни городов, на полюсах — свечение аврор.",
+    facts: [
+      ["Год", "365,25 суток"],
+      ["Спутник", "Луна"],
+      ["Покрыто водой", "71 % поверхности"],
+      ["Возраст жизни", "≈ 3,8 млрд лет"],
+    ],
+    accent: "#60a5fa",
+    radius: 0.85,
+    orbitRadius: 18.5,
+    orbitPeriod: 60,
+    spinPeriod: 190,
+    tilt: 23.4,
+    texture: "/textures/earth-day.jpg",
+    viewDistance: 3.6,
+    atmosphere: { color: "#6ab7ff", strength: 0.9, scale: 1.05 },
+  },
+  {
+    id: "mars",
+    name: "Марс",
+    tagline: "Красная планета",
+    overview:
+      "Холодная пустыня с пыльными бурями, полярными шапками и высохшими руслами древних рек.",
+    facts: [
+      ["Год", "687 земных суток"],
+      ["Гора Олимп", "21,9 км"],
+      ["Спутники", "Фобос и Деймос"],
+      ["Средняя температура", "−63 °C"],
+    ],
+    accent: "#f87171",
+    radius: 0.55,
+    orbitRadius: 24,
+    orbitPeriod: 90,
+    spinPeriod: 200,
+    tilt: 25.2,
+    texture: "/textures/mars.jpg",
+    viewDistance: 2.6,
+    atmosphere: { color: "#ffa07a", strength: 0.3, scale: 1.045 },
+  },
+  {
+    id: "jupiter",
+    name: "Юпитер",
+    tagline: "Царь планет",
+    overview:
+      "Газовый гигант, в 2,5 раза массивнее всех остальных планет вместе. Большое красное пятно — шторм старше 350 лет.",
+    facts: [
+      ["Масса", "2,5 массы прочих планет"],
+      ["Большое красное пятно", "≈ 16 000 км"],
+      ["Спутников", "более 95"],
+      ["Сутки", "9,9 часа"],
+    ],
+    accent: "#f59e0b",
+    radius: 2.6,
+    orbitRadius: 34,
+    orbitPeriod: 165,
+    spinPeriod: 84,
+    tilt: 3.1,
+    texture: "/textures/jupiter.jpg",
+    viewDistance: 7.8,
+    atmosphere: { color: "#ffd9a0", strength: 0.25, scale: 1.03 },
+  },
+  {
+    id: "saturn",
+    name: "Сатурн",
+    tagline: "Владыка колец",
+    overview:
+      "газовый гигант со знаменитой системой колец изо льда и камней шириной около 280 000 км при толщине в десятки метров.",
+    facts: [
+      ["Плотность", "меньше плотности воды"],
+      ["Кольца", "≈ 280 000 км вширь"],
+      ["Спутников", "более 140"],
+      ["Сутки", "10,7 часа"],
+    ],
+    accent: "#eab308",
+    radius: 1.85,
+    orbitRadius: 45,
+    orbitPeriod: 234,
+    spinPeriod: 92,
+    tilt: 26.7,
+    texture: "/textures/saturn.jpg",
+    viewDistance: 13.5,
+    atmosphere: { color: "#ffe9b8", strength: 0.22, scale: 1.03 },
+    rings: {
+      inner: 2.45,
+      outer: 4.35,
+      opacity: 0.95,
+      palette: {
+        base: [212, 190, 158],
+        grainFreq: 9,
+        bands: [
+          [0.0, 0.1, 0.18],
+          [0.12, 0.34, 0.6],
+          [0.36, 0.62, 0.95],
+          [0.63, 0.65, 0.08],
+          [0.66, 0.88, 0.78],
+          [0.89, 0.91, 0.1],
+          [0.92, 1.0, 0.4],
+        ],
+      },
+    },
+  },
+  {
+    id: "uranus",
+    name: "Уран",
+    tagline: "Боковой гигант",
+    overview:
+      "Ледяной гигант, вращающийся «лёжа на боку» — ось наклонена на 97,8°, вероятно, из-за древнего столкновения.",
+    facts: [
+      ["Наклон оси", "97,8°"],
+      ["Год", "84 земных года"],
+      ["Кольца", "13 тонких"],
+      ["Температура", "≈ −224 °C"],
+    ],
+    accent: "#67e8f9",
+    radius: 1.32,
+    orbitRadius: 56,
+    orbitPeriod: 324,
+    spinPeriod: -140,
+    tilt: 97.8,
+    texture: "/textures/uranus.jpg",
+    viewDistance: 6.6,
+    atmosphere: { color: "#9df3ff", strength: 0.4, scale: 1.035 },
+    rings: {
+      inner: 1.9,
+      outer: 2.75,
+      opacity: 0.55,
+      palette: {
+        base: [150, 172, 182],
+        grainFreq: 26,
+        bands: [
+          [0.05, 0.09, 0.4],
+          [0.16, 0.185, 0.55],
+          [0.3, 0.315, 0.32],
+          [0.46, 0.49, 0.6],
+          [0.72, 0.75, 0.48],
+          [0.93, 0.955, 0.65],
+        ],
+      },
+    },
+  },
+  {
+    id: "neptune",
+    name: "Нептун",
+    tagline: "Последний гигант",
+    overview:
+      "Самая далёкая планета: глубокий синий цвет метановой атмосферы и самые быстрые ветры в системе.",
+    facts: [
+      ["Год", "165 земных лет"],
+      ["Ветра", "до 2 100 км/ч"],
+      ["Спутников", "16"],
+      ["Расстояние", "4,5 млрд км"],
+    ],
+    accent: "#6d8dff",
+    radius: 1.28,
+    orbitRadius: 66,
+    orbitPeriod: 420,
+    spinPeriod: 136,
+    tilt: 28.3,
+    texture: "/textures/neptune.jpg",
+    viewDistance: 6.3,
+    atmosphere: { color: "#7fa8ff", strength: 0.38, scale: 1.035 },
+  },
+];
+
+interface MoonConfig extends BodyInfo {
+  parent: BodyId;
+  radius: number;
+  orbitRadius: number;
+  /** Секунд на один оборот вокруг планеты. */
+  orbitPeriod: number;
+  color: string;
+  texture?: string;
+  /** Наклон орбиты к экватору планеты, градусы. */
+  inclDeg?: number;
+  retro?: boolean;
+}
+
+const MOONS: MoonConfig[] = [
+  {
+    id: "luna",
+    parent: "earth",
+    name: "Луна",
+    tagline: "Спутник Земли",
+    overview:
+      "Пятый по величине спутник системы. Именно она удерживает наклон земной оси стабильным и создаёт приливы, а сама удаляется на 3,8 см в год.",
+    facts: [
+      ["Диаметр", "3 474 км"],
+      ["Расстояние", "384 400 км"],
+      ["Месяц", "29,5 суток"],
+      ["Сила тяжести", "1/6 земной"],
+    ],
+    accent: "#cbd5e1",
+    radius: 0.23,
+    orbitRadius: 1.7,
+    orbitPeriod: 32,
+    color: "#b6bac0",
+    texture: "/textures/moon.jpg",
+  },
+  {
+    id: "phobos",
+    parent: "mars",
+    name: "Фобос",
+    tagline: "Спутник Марса",
+    overview:
+      "Бесформенная глыба 27 км поперёк. Облетает Марс трижды за сутки — быстрее, чем планета вращается, — и медленно снижается к поверхности.",
+    facts: [
+      ["Размер", "27 × 22 × 18 км"],
+      ["Оборот", "7 ч 39 мин"],
+      ["Будущее", "падение через ≈ 50 млн лет"],
+      ["Происхождение", "вероятно, захваченный астероид"],
+    ],
+    accent: "#c9a887",
+    radius: 0.08,
+    orbitRadius: 1.05,
+    orbitPeriod: 9,
+    color: "#8f7f6d",
+  },
+  {
+    id: "deimos",
+    parent: "mars",
+    name: "Деймос",
+    tagline: "Внешний спутник Марса",
+    overview:
+      "Крошечный гладкий спутник: реголит сгладил большинство его кратеров. Медленно удаляется от Марса.",
+    facts: [
+      ["Размер", "≈ 12,4 км"],
+      ["Оборот", "30,3 часа"],
+      ["Поверхность", "сглажена реголитом"],
+      ["Происхождение", "возможно, астероид"],
+    ],
+    accent: "#d6c3a5",
+    radius: 0.07,
+    orbitRadius: 1.55,
+    orbitPeriod: 20,
+    color: "#a4937f",
+  },
+  {
+    id: "io",
+    parent: "jupiter",
+    name: "Ио",
+    tagline: "Вулканический мир",
+    overview:
+      "Самое вулканически активное тело системы: приливный разогрев Юпитером питает более 400 вулканов из серы и силикатов.",
+    facts: [
+      ["Вулканы", "более 400"],
+      ["Диаметр", "3 643 км"],
+      ["Разогрев", "приливный от Юпитера"],
+      ["Цвета", "сера и её соединения"],
+    ],
+    accent: "#e8c56a",
+    radius: 0.19,
+    orbitRadius: 3.6,
+    orbitPeriod: 16,
+    color: "#d9b45f",
+  },
+  {
+    id: "europa",
+    parent: "jupiter",
+    name: "Европа",
+    tagline: "Океан под льдом",
+    overview:
+      "Под многокилометровой ледяной корой скрыт солёный океан: воды в нём вдвое больше, чем во всех океанах Земли. Главный кандидат на жизнь.",
+    facts: [
+      ["Океан", "под корой льда 15–25 км"],
+      ["Запас воды", "≈ 2 × океаны Земли"],
+      ["Рельеф", "самая гладкая поверхность"],
+      ["Возраст коры", "20–180 млн лет"],
+    ],
+    accent: "#e6d9be",
+    radius: 0.17,
+    orbitRadius: 4.3,
+    orbitPeriod: 26,
+    color: "#d9cdb4",
+  },
+  {
+    id: "ganymede",
+    parent: "jupiter",
+    name: "Ганимед",
+    tagline: "Крупнейший спутник",
+    overview:
+      "Больше Меркурия и единственный спутник с собственным магнитным полем. Под его поверхностью тоже найден подземный океан.",
+    facts: [
+      ["Диаметр", "5 268 км"],
+      ["Магнитосфера", "собственная"],
+      ["Океан", "под поверхностью"],
+      ["Открыт", "Галилеем в 1610 году"],
+    ],
+    accent: "#c3b49c",
+    radius: 0.27,
+    orbitRadius: 5.2,
+    orbitPeriod: 48,
+    color: "#9d8f7c",
+  },
+  {
+    id: "callisto",
+    parent: "jupiter",
+    name: "Каллисто",
+    tagline: "Древняя поверхность",
+    overview:
+      "Самая изрытая кратерами поверхность в системе — геологически почти не менялась около 4 млрд лет.",
+    facts: [
+      ["Диаметр", "4 821 км"],
+      ["Кратеры", "рекордная плотность"],
+      ["Возраст", "≈ 4 млрд лет"],
+      ["Оборот", "16,7 суток"],
+    ],
+    accent: "#a9a29a",
+    radius: 0.25,
+    orbitRadius: 6.2,
+    orbitPeriod: 90,
+    color: "#7e7770",
+  },
+  {
+    id: "enceladus",
+    parent: "saturn",
+    name: "Энцелад",
+    tagline: "Гейзеры южного полюса",
+    overview:
+      "Из тёплых трещин у южного полюса бьют сотни струй водяного пара. Они питают кольцо E, а под корой скрыт подлёдный океан.",
+    facts: [
+      ["Гейзеры", "более 100 струй"],
+      ["Диаметр", "504 км"],
+      ["Океан", "подлёдный"],
+      ["Отражает", "≈ 99 % света"],
+    ],
+    accent: "#eef4fb",
+    radius: 0.08,
+    orbitRadius: 4.9,
+    orbitPeriod: 30,
+    color: "#e8edf4",
+  },
+  {
+    id: "rhea",
+    parent: "saturn",
+    name: "Рея",
+    tagline: "Ледяной спутник Сатурна",
+    overview:
+      "Второй по величине спутник Сатурна: древняя ледяная поверхность с яркими обрывами и следом кислородной атмосферы.",
+    facts: [
+      ["Диаметр", "1 527 км"],
+      ["Состав", "≈ 75 % льда"],
+      ["Оборот", "4,5 суток"],
+      ["Атмосфера", "следы кислорода"],
+    ],
+    accent: "#d7dae0",
+    radius: 0.1,
+    orbitRadius: 5.5,
+    orbitPeriod: 44,
+    color: "#c2c5cc",
+  },
+  {
+    id: "titan",
+    parent: "saturn",
+    name: "Титан",
+    tagline: "Мир метановых рек",
+    overview:
+      "Единственный спутник с плотной атмосферой. При −179 °C на его поверхности идут метановые дожди и текут реки в озёра.",
+    facts: [
+      ["Атмосфера", "плотнее земной"],
+      ["Озёра", "жидкий метан"],
+      ["Диаметр", "5 150 км"],
+      ["Посадка", "«Гюйгенс», 2005 год"],
+    ],
+    accent: "#e0a94f",
+    radius: 0.24,
+    orbitRadius: 6.6,
+    orbitPeriod: 70,
+    color: "#d29a45",
+  },
+  {
+    id: "iapetus",
+    parent: "saturn",
+    name: "Япет",
+    tagline: "Двуликий спутник",
+    overview:
+      "Одно полушарие угольно-чёрное, другое — ярко-белое, а по экватору проходит горный хребет высотой до 20 км.",
+    facts: [
+      ["Полушария", "контраст ×10"],
+      ["Хребет", "до 20 км"],
+      ["Диаметр", "1 469 км"],
+      ["Орбита", "наклонена на 15°"],
+    ],
+    accent: "#bfb6a4",
+    radius: 0.11,
+    orbitRadius: 8.2,
+    orbitPeriod: 110,
+    inclDeg: 15,
+    color: "#a89f8e",
+  },
+  {
+    id: "miranda",
+    parent: "uranus",
+    name: "Миранда",
+    tagline: "Спутник Урана",
+    overview:
+      "Ледяной «лоскутный» мир: каньоны Миранды в 20 раз глубже Большого каньона, а поверхность собрана из разнородных блоков.",
+    facts: [
+      ["Утёс Верона", "≈ 20 км"],
+      ["Диаметр", "471 км"],
+      ["Поверхность", "хаотичная"],
+      ["Оборот", "1,4 суток"],
+    ],
+    accent: "#d3d8dd",
+    radius: 0.08,
+    orbitRadius: 3.1,
+    orbitPeriod: 24,
+    color: "#c3c9cf",
+  },
+  {
+    id: "titania",
+    parent: "uranus",
+    name: "Титания",
+    tagline: "Крупнейшая у Урана",
+    overview:
+      "Самый большой спутник Урана: смесь льда и пород, разрезанная гигантскими каньонами длиной более 1 500 км.",
+    facts: [
+      ["Диаметр", "1 578 км"],
+      ["Каньоны", "до 1 600 км"],
+      ["Состав", "лёд и породы"],
+      ["Открыта", "Гершелем в 1787 году"],
+    ],
+    accent: "#c9c2ba",
+    radius: 0.13,
+    orbitRadius: 3.7,
+    orbitPeriod: 50,
+    color: "#b5aea6",
+  },
+  {
+    id: "oberon",
+    parent: "uranus",
+    name: "Оберон",
+    tagline: "Далёкий спутник Урана",
+    overview:
+      "Внешний крупный спутник Урана со старой кратерированной поверхностью и тёмным материалом на днях кратеров.",
+    facts: [
+      ["Диаметр", "1 523 км"],
+      ["Кратеры", "тёмные днища"],
+      ["Оборот", "13,5 суток"],
+      ["Открыт", "Гершелем в 1787 году"],
+    ],
+    accent: "#b3aaa1",
+    radius: 0.12,
+    orbitRadius: 4.3,
+    orbitPeriod: 76,
+    color: "#9c948b",
+  },
+  {
+    id: "triton",
+    parent: "neptune",
+    name: "Тритон",
+    tagline: "Ретроградный гигант",
+    overview:
+      "Единственный крупный спутник, летящий навстречу вращению планеты, — вероятно, захваченный объект пояса Койпера. Извергает азотные гейзеры.",
+    facts: [
+      ["Орбита", "обратная"],
+      ["Диаметр", "2 707 км"],
+      ["Температура", "−235 °C"],
+      ["Гейзеры", "азотные"],
+    ],
+    accent: "#d9d4e6",
+    radius: 0.16,
+    orbitRadius: 3.6,
+    orbitPeriod: 60,
+    inclDeg: 20,
+    retro: true,
+    color: "#cfc9dc",
+  },
+];
+
+const ALL_BODIES: BodyInfo[] = [SUN_INFO, ...PLANETS, ...MOONS];
+
+const SUN_POSITION = new THREE.Vector3(0, 0, 0);
+const HOME_POSITION = new THREE.Vector3(0, 30, 74);
+const HOME_TARGET = new THREE.Vector3(0, 0, 0);
+
+const PLANET_LIGHT_TAIL = /* glsl */ `
+  vec3 sunDirW = normalize( uSunPosition - vWorldPos );
+  float dayFactor = smoothstep( -0.28, 0.42, dot( normalize( vWorldNormal ), sunDirW ) );
+  totalEmissiveRadiance *= ( 1.0 - dayFactor );
+  float terminator = dayFactor * ( 1.0 - dayFactor );
+  totalEmissiveRadiance += terminator * vec3( 0.12, 0.07, 0.04 );
+  totalEmissiveRadiance += pow( abs( vWorldNormal.y ), 3.0 ) * uPoleGlow * ( 1.0 - dayFactor * 0.55 );
+  #include <lights_fragment_begin>
+`;
+
+const ATMO_VERTEX = /* glsl */ `
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main() {
+    vWorldNormal = normalize( mat3( modelMatrix ) * normal );
+    vec4 wp = modelMatrix * vec4( position, 1.0 );
+    vWorldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const ATMO_FRAGMENT = /* glsl */ `
+  uniform vec3 uAtmColor;
+  uniform float uStrength;
+  uniform vec3 uSunPosition;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main() {
+    vec3 nrm = normalize( vWorldNormal );
+    vec3 viewDir = normalize( cameraPosition - vWorldPos );
+    float rim = 1.0 - abs( dot( nrm, viewDir ) );
+    float fresnel = pow( clamp( rim, 0.0, 1.0 ), 3.2 );
+    float day = smoothstep( -0.5, 0.45, dot( nrm, normalize( uSunPosition - vWorldPos ) ) );
+    float alpha = fresnel * day * uStrength;
+    if ( alpha < 0.004 ) discard;
+    gl_FragColor = vec4( uAtmColor * ( 0.6 + 0.7 * fresnel ), alpha );
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+const RING_VERTEX = /* glsl */ `
+  uniform float uInner;
+  uniform float uOuter;
+  varying float vT;
+  void main() {
+    vT = clamp( ( length( position ) - uInner ) / max( uOuter - uInner, 0.0001 ), 0.0, 1.0 );
+    gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+  }
+`;
+
+const RING_FRAGMENT = /* glsl */ `
+  uniform sampler2D uColorMap;
+  uniform float uOpacity;
+  varying float vT;
+  void main() {
+    float t = vT;
+    float band = smoothstep( 0.0, 0.03, t ) * ( 1.0 - smoothstep( 0.97, 1.0, t ) );
+    vec4 texel = texture2D( uColorMap, vec2( t, 0.5 ) );
+    float alpha = texel.a * band * uOpacity;
+    if ( alpha < 0.01 ) discard;
+    gl_FragColor = vec4( texel.rgb, alpha );
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+const CORONA_VERTEX = /* glsl */ `
+  uniform float uSize;
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    vec4 mvPosition = modelViewMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
+    mvPosition.xy += position.xy * uSize;
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const CORONA_FRAGMENT = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uCore;
+  varying vec2 vUv;
+  void main() {
+    float d = length( vUv - 0.5 ) * 2.0;
+    float core = smoothstep( uCore + 0.02, uCore - 0.1, d );
+    float halo = pow( clamp( 1.0 - d, 0.0, 1.0 ), 2.4 );
+    float alpha = clamp( core * 0.9 + halo * 0.5, 0.0, 1.0 );
+    vec3 col = mix( uColor, vec3( 1.0, 0.94, 0.82 ), core * 0.7 ) * ( core * 1.1 + halo * 0.65 );
+    gl_FragColor = vec4( col, alpha );
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+const STAR_VERTEX = /* glsl */ `
+  attribute float aSize;
+  attribute float aPhase;
+  attribute float aTint;
+  uniform float uTime;
+  uniform float uPixelRatio;
+  varying float vTwinkle;
+  varying float vTint;
+  void main() {
+    vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
+    gl_Position = projectionMatrix * mvPosition;
+    float tw = sin( uTime * ( 0.5 + aPhase * 1.4 ) + aPhase * 6.2831 );
+    vTwinkle = 0.72 + 0.28 * tw;
+    vTint = aTint;
+    gl_PointSize = clamp( aSize, 1.0, 5.0 ) * uPixelRatio;
+  }
+`;
+
+const STAR_FRAGMENT = /* glsl */ `
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  varying float vTwinkle;
+  varying float vTint;
+  void main() {
+    float d = length( gl_PointCoord - 0.5 );
+    if ( d > 0.5 ) discard;
+    float alpha = smoothstep( 0.5, 0.08, d ) * vTwinkle;
+    vec3 col = mix( uColorA, uColorB, vTint );
+    gl_FragColor = vec4( col, alpha );
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+const BELT_VERTEX = /* glsl */ `
+  attribute float aSize;
+  attribute float aTint;
+  uniform float uPixelRatio;
+  varying float vTint;
+  void main() {
+    vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
+    gl_Position = projectionMatrix * mvPosition;
+    vTint = aTint;
+    gl_PointSize = clamp( aSize * uPixelRatio * ( 260.0 / -mvPosition.z ), 0.6, 4.2 );
+  }
+`;
+
+const BELT_FRAGMENT = /* glsl */ `
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  varying float vTint;
+  void main() {
+    float d = length( gl_PointCoord - 0.5 );
+    if ( d > 0.5 ) discard;
+    float alpha = smoothstep( 0.5, 0.18, d ) * 0.9;
+    gl_FragColor = vec4( mix( uColorA, uColorB, vTint ), alpha );
+  }
+`;
+
+const COMET_COMA_FRAGMENT = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uCore;
+  uniform float uFade;
+  varying vec2 vUv;
+  void main() {
+    float d = length( vUv - 0.5 ) * 2.0;
+    float core = smoothstep( uCore + 0.03, uCore - 0.12, d );
+    float halo = pow( clamp( 1.0 - d, 0.0, 1.0 ), 2.2 );
+    float alpha = clamp( core * 0.85 + halo * 0.4, 0.0, 1.0 ) * uFade;
+    if ( alpha < 0.004 ) discard;
+    gl_FragColor = vec4( uColor * ( core * 1.05 + halo * 0.6 ), alpha );
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+const COMET_TAIL_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+  }
+`;
+
+const COMET_TAIL_FRAGMENT = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uFade;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  void main() {
+    float away = clamp( vUv.y, 0.0, 1.0 );
+    float halfW = mix( 0.5, 0.05, away );
+    float across = 1.0 - smoothstep( halfW * 0.3, halfW, abs( vUv.x - 0.5 ) );
+    float along = pow( 1.0 - away, 1.5 );
+    float alpha = along * across * uFade * uOpacity;
+    if ( alpha < 0.004 ) discard;
+    gl_FragColor = vec4( uColor, alpha );
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const easeInOutCubic = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+function createRingTexture(palette: RingPalette): THREE.CanvasTexture {
+  const width = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = 4;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+  const image = ctx.createImageData(width, 4);
+  const [br, bg, bb] = palette.base;
+  for (let x = 0; x < width; x++) {
+    const t = x / (width - 1);
+    let alpha = 0;
+    for (const [start, end, bandAlpha] of palette.bands) {
+      if (t >= start && t <= end) alpha = Math.max(alpha, bandAlpha);
+    }
+    const grain =
+      0.86 +
+      0.14 *
+        Math.sin(t * palette.grainFreq * Math.PI * 2) *
+        Math.sin(t * palette.grainFreq * 3.7 + 1.3);
+    const shade = THREE.MathUtils.clamp(grain, 0.55, 1.12);
+    for (let y = 0; y < 4; y++) {
+      const i = (y * width + x) * 4;
+      image.data[i] = br * shade;
+      image.data[i + 1] = bg * shade;
+      image.data[i + 2] = bb * shade;
+      image.data[i + 3] = alpha * 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+const createRockyTexture = (
+  color: string,
+  seed: number
+): THREE.CanvasTexture => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+  const base = new THREE.Color(color);
+  ctx.fillStyle = `#${base.getHexString()}`;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const rand = mulberry32(seed);
+  for (let i = 0; i < 170; i++) {
+    const cx = rand() * canvas.width;
+    const cy = rand() * canvas.height;
+    const r = 2 + Math.pow(rand(), 2.2) * 15;
+    const shade = rand() < 0.58 ? 0.78 + rand() * 0.1 : 1.12 + rand() * 0.1;
+    const tint = base.clone().multiplyScalar(shade);
+    ctx.globalAlpha = 0.16 + rand() * 0.26;
+    ctx.fillStyle = `#${tint.getHexString()}`;
+    ctx.beginPath();
+    ctx.ellipse(
+      cx,
+      cy,
+      r,
+      r * (0.55 + rand() * 0.45),
+      rand() * Math.PI,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+};
+
+interface PlanetRuntime {
+  cfg: PlanetConfig;
+  root: THREE.Group;
+  tiltGroup: THREE.Group;
+  mesh: THREE.Mesh;
+  phase: number;
+  spinPhase: number;
+}
+
+interface FocusState {
+  id: string;
+  radius: number;
+  root: THREE.Object3D;
+  prevWorld: THREE.Vector3;
+  viewDistance: number;
+  offsetDir: THREE.Vector3;
+}
+
+export function SolarSystem() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const unfocusRef = useRef<() => void>(() => {});
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const disposables: Array<{ dispose(): void }> = [];
+    const track = <T extends { dispose(): void }>(item: T): T => {
+      disposables.push(item);
+      return item;
+    };
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x010309);
+
+    const camera = new THREE.PerspectiveCamera(48, 1, 0.05, 4000);
+    camera.position.copy(HOME_POSITION);
+    camera.lookAt(HOME_TARGET);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x010309, 1);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.cursor = "grab";
+    container.appendChild(renderer.domElement);
+
+    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+    const textureLoader = new THREE.TextureLoader();
+    const loadTexture = (url: string) => {
+      const texture = textureLoader.load(url);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = Math.min(8, maxAnisotropy);
+      track(texture);
+      return texture;
+    };
+
+    scene.add(new THREE.AmbientLight(0x223047, 0.6));
+    const sunLight = new THREE.PointLight(0xfff2dd, 2.1, 0, 0);
+    scene.add(sunLight);
+
+    // --- Звёздное небо -------------------------------------------------
+    const starCount = 3400;
+    const starPositions = new Float32Array(starCount * 3);
+    const starSizes = new Float32Array(starCount);
+    const starPhases = new Float32Array(starCount);
+    const starTints = new Float32Array(starCount);
+    const random = mulberry32(42);
+    for (let i = 0; i < starCount; i++) {
+      const u = random() * 2 - 1;
+      const theta = random() * Math.PI * 2;
+      const s = Math.sqrt(Math.max(0, 1 - u * u));
+      const r = 1150 + random() * 350;
+      starPositions[i * 3] = s * Math.cos(theta) * r;
+      starPositions[i * 3 + 1] = u * r;
+      starPositions[i * 3 + 2] = s * Math.sin(theta) * r;
+      starSizes[i] = 1.2 + Math.pow(random(), 3) * 2.6 + (random() < 0.05 ? 1.6 : 0);
+      starPhases[i] = random() * Math.PI * 2;
+      starTints[i] = random();
+    }
+    const starGeometry = track(new THREE.BufferGeometry());
+    starGeometry.setAttribute(
+      "position",
+      new THREE.BufferAttribute(starPositions, 3)
+    );
+    starGeometry.setAttribute("aSize", new THREE.BufferAttribute(starSizes, 1));
+    starGeometry.setAttribute("aPhase", new THREE.BufferAttribute(starPhases, 1));
+    starGeometry.setAttribute("aTint", new THREE.BufferAttribute(starTints, 1));
+    const starMaterial = track(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+          uColorA: { value: new THREE.Color(0.75, 0.82, 1) },
+          uColorB: { value: new THREE.Color(1, 0.88, 0.72) },
+        },
+        vertexShader: STAR_VERTEX,
+        fragmentShader: STAR_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    const stars = new THREE.Points(starGeometry, starMaterial);
+    stars.frustumCulled = false;
+    scene.add(stars);
+
+    // --- Дальняя галактика ----------------------------------------------
+    const galaxyGeometry = track(new THREE.SphereGeometry(2400, 48, 32));
+    const galaxyMaterial = track(
+      new THREE.MeshBasicMaterial({
+        map: loadTexture("/textures/galaxy-nebula.png"),
+        side: THREE.BackSide,
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+      })
+    );
+    scene.add(new THREE.Mesh(galaxyGeometry, galaxyMaterial));
+
+    // --- Солнце ---------------------------------------------------------
+    const clickMeshes: THREE.Mesh[] = [];
+    const sunGeometry = track(new THREE.SphereGeometry(SUN_INFO.radius, 64, 48));
+    const sunMaterial = track(
+      new THREE.MeshBasicMaterial({
+        map: loadTexture("/textures/sun.jpg"),
+        color: new THREE.Color(1.5, 1.35, 1.15),
+      })
+    );
+    const sunMesh = new THREE.Mesh(sunGeometry, sunMaterial);
+    sunMesh.userData.bodyId = "sun";
+    scene.add(sunMesh);
+    clickMeshes.push(sunMesh);
+
+    const coronaSize = SUN_INFO.radius * 3.9;
+    const coronaMaterial = track(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uSize: { value: coronaSize },
+          uCore: { value: SUN_INFO.radius / (coronaSize / 2) },
+          uColor: { value: new THREE.Color(1, 0.62, 0.25) },
+        },
+        vertexShader: CORONA_VERTEX,
+        fragmentShader: CORONA_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    const coronaGeometry = track(new THREE.PlaneGeometry(1, 1));
+    const corona = new THREE.Mesh(coronaGeometry, coronaMaterial);
+    corona.renderOrder = 5;
+    scene.add(corona);
+
+    // --- Планеты --------------------------------------------------------
+    const makePlanetMaterial = (options: {
+      map: THREE.Texture;
+      nightMap?: THREE.Texture;
+      shininess: number;
+      poleGlow?: THREE.Color;
+    }) => {
+      const material = track(
+        new THREE.MeshPhongMaterial({
+          map: options.map,
+          shininess: options.shininess,
+          specular: new THREE.Color(0x111111),
+          emissive: options.nightMap ? 0xffffff : 0x000000,
+          emissiveMap: options.nightMap ?? null,
+          emissiveIntensity: 1.25,
+        })
+      );
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.uSunPosition = { value: SUN_POSITION };
+        shader.uniforms.uPoleGlow = {
+          value: options.poleGlow ?? new THREE.Color(0x000000),
+        };
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            "#include <common>",
+            "#include <common>\nvarying vec3 vWorldNormal;\nvarying vec3 vWorldPos;"
+          )
+          .replace(
+            "#include <beginnormal_vertex>",
+            "#include <beginnormal_vertex>\nvWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );"
+          )
+          .replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\nvWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;"
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <common>",
+            "#include <common>\nvarying vec3 vWorldNormal;\nvarying vec3 vWorldPos;\nuniform vec3 uSunPosition;\nuniform vec3 uPoleGlow;"
+          )
+          .replace("#include <lights_fragment_begin>", PLANET_LIGHT_TAIL);
+      };
+      return material;
+    };
+
+    const planetRuntimes: PlanetRuntime[] = [];
+
+    PLANETS.forEach((cfg, index) => {
+      const root = new THREE.Group();
+      const tiltGroup = new THREE.Group();
+      tiltGroup.rotation.z = THREE.MathUtils.degToRad(cfg.tilt);
+      root.add(tiltGroup);
+
+      const geometry = track(
+        new THREE.SphereGeometry(cfg.radius, 96, 64)
+      );
+      const material = makePlanetMaterial({
+        map: loadTexture(cfg.texture),
+        nightMap: cfg.id === "earth" ? loadTexture("/textures/earth-night.jpg") : undefined,
+        shininess: cfg.id === "earth" ? 10 : 6,
+        poleGlow:
+          cfg.id === "earth" ? new THREE.Color(0.05, 0.16, 0.32) : undefined,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.bodyId = cfg.id;
+      tiltGroup.add(mesh);
+      clickMeshes.push(mesh);
+
+      if (cfg.atmosphere) {
+        const atmoGeometry = track(
+          new THREE.SphereGeometry(cfg.radius * cfg.atmosphere.scale, 64, 48)
+        );
+        const atmoMaterial = track(
+          new THREE.ShaderMaterial({
+            uniforms: {
+              uAtmColor: { value: new THREE.Color(cfg.atmosphere.color) },
+              uStrength: { value: cfg.atmosphere.strength },
+              uSunPosition: { value: SUN_POSITION },
+            },
+            vertexShader: ATMO_VERTEX,
+            fragmentShader: ATMO_FRAGMENT,
+            transparent: true,
+            depthWrite: false,
+            side: THREE.BackSide,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        const atmo = new THREE.Mesh(atmoGeometry, atmoMaterial);
+        atmo.renderOrder = 2;
+        tiltGroup.add(atmo);
+      }
+
+      if (cfg.rings) {
+        const ringGeometry = track(
+          new THREE.RingGeometry(cfg.rings.inner, cfg.rings.outer, 256, 1)
+        );
+        ringGeometry.rotateX(Math.PI / 2);
+        const ringTexture = track(createRingTexture(cfg.rings.palette));
+        const ringMaterial = track(
+          new THREE.ShaderMaterial({
+            uniforms: {
+              uColorMap: { value: ringTexture },
+              uInner: { value: cfg.rings.inner },
+              uOuter: { value: cfg.rings.outer },
+              uOpacity: { value: cfg.rings.opacity },
+            },
+            vertexShader: RING_VERTEX,
+            fragmentShader: RING_FRAGMENT,
+            transparent: true,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          })
+        );
+        const ringMesh = new THREE.Mesh(ringGeometry, ringMaterial);
+        ringMesh.userData.bodyId = cfg.id;
+        ringMesh.renderOrder = 3;
+        tiltGroup.add(ringMesh);
+        clickMeshes.push(ringMesh);
+      }
+
+      const orbitGeometry = track(new THREE.BufferGeometry());
+      const orbitPoints = new Float32Array(256 * 3);
+      for (let i = 0; i < 256; i++) {
+        const a = (i / 256) * Math.PI * 2;
+        orbitPoints[i * 3] = Math.sin(a) * cfg.orbitRadius;
+        orbitPoints[i * 3 + 2] = Math.cos(a) * cfg.orbitRadius;
+      }
+      orbitGeometry.setAttribute(
+        "position",
+        new THREE.BufferAttribute(orbitPoints, 3)
+      );
+      const orbitMaterial = track(
+        new THREE.LineBasicMaterial({
+          color: 0x8fa3c8,
+          transparent: true,
+          opacity: 0.14,
+        })
+      );
+      scene.add(new THREE.LineLoop(orbitGeometry, orbitMaterial));
+
+      scene.add(root);
+      planetRuntimes.push({
+        cfg,
+        root,
+        tiltGroup,
+        mesh,
+        phase: 1.1 + index * 0.82,
+        spinPhase: index * 1.7,
+      });
+    });
+
+    // --- Спутники --------------------------------------------------------
+    const runtimeByParent = new Map(
+      planetRuntimes.map((runtime) => [runtime.cfg.id, runtime])
+    );
+    const moonMeshes: THREE.Mesh[] = [];
+    const moonPivots: Array<{ cfg: MoonConfig; pivot: THREE.Group }> = [];
+    for (const cfg of MOONS) {
+      const parent = runtimeByParent.get(cfg.parent);
+      if (!parent) continue;
+      const pivot = new THREE.Group();
+      pivot.rotation.x = THREE.MathUtils.degToRad(cfg.inclDeg ?? 0);
+      parent.tiltGroup.add(pivot);
+      const geometry = track(new THREE.SphereGeometry(cfg.radius, 32, 24));
+      const map = cfg.texture ? loadTexture(cfg.texture) : createRockyTexture(cfg.color, cfg.radius * 5000 + cfg.orbitRadius * 137);
+      const material = track(
+        new THREE.MeshPhongMaterial({ map, shininess: 4 })
+      );
+      const moonMesh = new THREE.Mesh(geometry, material);
+      moonMesh.position.set(cfg.orbitRadius, 0, 0);
+      moonMesh.userData.bodyId = cfg.id;
+      moonMesh.rotation.z = THREE.MathUtils.degToRad(6 + (cfg.orbitRadius * 13) % 9);
+      pivot.add(moonMesh);
+      clickMeshes.push(moonMesh);
+      moonMeshes.push(moonMesh);
+      moonPivots.push({ cfg, pivot });
+    }
+
+    // --- Пояс астероидов -------------------------------------------------
+    const beltCount = 2600;
+    const beltRadiusMin = 26.5;
+    const beltRadiusMax = 30.5;
+    const beltPositions = new Float32Array(beltCount * 3);
+    const beltSizes = new Float32Array(beltCount);
+    const beltTints = new Float32Array(beltCount);
+    const beltAngles = new Float32Array(beltCount);
+    const beltRadii = new Float32Array(beltCount);
+    const beltYs = new Float32Array(beltCount);
+    const beltPeriods = new Float32Array(beltCount);
+    const beltRandom = mulberry32(9);
+    for (let i = 0; i < beltCount; i++) {
+      const t = beltRandom();
+      const radius = beltRadiusMin + (beltRadiusMax - beltRadiusMin) * Math.pow(t, 0.9);
+      const angle = beltRandom() * Math.PI * 2;
+      beltAngles[i] = angle;
+      beltRadii[i] = radius;
+      beltPeriods[i] = 90 * Math.pow(radius / 24, 1.5);
+      beltYs[i] = (beltRandom() - 0.5) * (0.5 + radius * 0.045);
+      beltPositions[i * 3] = Math.sin(angle) * radius;
+      beltPositions[i * 3 + 1] = beltYs[i];
+      beltPositions[i * 3 + 2] = Math.cos(angle) * radius;
+      beltSizes[i] = 0.7 + Math.pow(beltRandom(), 2.4) * 1.9;
+      beltTints[i] = beltRandom();
+    }
+    const beltGeometry = track(new THREE.BufferGeometry());
+    beltGeometry.setAttribute(
+      "position",
+      new THREE.BufferAttribute(beltPositions, 3)
+    );
+    beltGeometry.setAttribute("aSize", new THREE.BufferAttribute(beltSizes, 1));
+    beltGeometry.setAttribute("aTint", new THREE.BufferAttribute(beltTints, 1));
+    const beltMaterial = track(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+          uColorA: { value: new THREE.Color(0x9a8d7c) },
+          uColorB: { value: new THREE.Color(0x6f655a) },
+        },
+        vertexShader: BELT_VERTEX,
+        fragmentShader: BELT_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    const belt = new THREE.Points(beltGeometry, beltMaterial);
+    belt.frustumCulled = false;
+    scene.add(belt);
+
+    // --- Комета ----------------------------------------------------------
+    const cometRoot = new THREE.Group();
+    scene.add(cometRoot);
+    const cometCore = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.16, 16, 12)),
+      track(new THREE.MeshBasicMaterial({ color: 0xdceaff }))
+    );
+    cometRoot.add(cometCore);
+    const comaMaterial = track(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: new THREE.Color(0x9fc4ff) },
+          uCore: { value: 0.16 },
+          uFade: { value: 0 },
+          uSize: { value: 1 },
+        },
+        vertexShader: CORONA_VERTEX,
+        fragmentShader: COMET_COMA_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    const coma = new THREE.Mesh(track(new THREE.PlaneGeometry(2.6, 2.6)), comaMaterial);
+    coma.renderOrder = 6;
+    cometRoot.add(coma);
+    const TAIL_LENGTH = 7.5;
+    const tailGeometry = track(new THREE.PlaneGeometry(1, TAIL_LENGTH));
+    tailGeometry.translate(0, TAIL_LENGTH / 2, 0);
+    const makeTailMaterial = (color: number, opacity: number) =>
+      track(
+        new THREE.ShaderMaterial({
+          uniforms: {
+            uColor: { value: new THREE.Color(color) },
+            uFade: { value: 0 },
+            uOpacity: { value: opacity },
+          },
+          vertexShader: COMET_TAIL_VERTEX,
+          fragmentShader: COMET_TAIL_FRAGMENT,
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+    const dustMaterial = makeTailMaterial(0xd9e4ff, 0.5);
+    const ionMaterial = makeTailMaterial(0x6f9dff, 0.34);
+    const dustTail = new THREE.Mesh(tailGeometry, dustMaterial);
+    dustTail.renderOrder = 7;
+    dustTail.scale.x = 1.9;
+    cometRoot.add(dustTail);
+    const ionTail = new THREE.Mesh(tailGeometry, ionMaterial);
+    ionTail.renderOrder = 7;
+    ionTail.scale.x = 1.05;
+    cometRoot.add(ionTail);
+    cometRoot.visible = false;
+    const COMET_SPEED = 0.024;
+    const COMET_RADIUS = 62;
+    let cometPhase = 2.1;
+    let cometCooldown = 24;
+
+    // --- Управление камерой ---------------------------------------------
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.enablePan = false;
+    controls.minDistance = 2;
+    controls.maxDistance = 175;
+    controls.autoRotateSpeed = 0.35;
+    controls.target.copy(HOME_TARGET);
+    controls.update();
+
+    let focus: FocusState | null = null;
+    let transition: {
+      t: number;
+      fromCam: THREE.Vector3;
+      fromTarget: THREE.Vector3;
+    } | null = null;
+    let returning: {
+      t: number;
+      fromCam: THREE.Vector3;
+      fromTarget: THREE.Vector3;
+    } | null = null;
+    let hoveredId: string | null = null;
+    let userInteracting = false;
+
+    const findRuntime = (id: string): PlanetRuntime | null =>
+      planetRuntimes.find((runtime) => runtime.cfg.id === id) ?? null;
+
+    const focusPlanet = (id: string) => {
+      if (focus && focus.id === id && !returning) return;
+      if (id === "sun") {
+        const wp = new THREE.Vector3();
+        sunMesh.getWorldPosition(wp);
+        const dir = camera.position.clone().sub(wp);
+        if (dir.lengthSq() < 1e-4) dir.set(0, 0.35, 1);
+        dir.normalize();
+        dir.y = Math.max(dir.y, 0.24);
+        dir.normalize();
+        transition = {
+          t: 0,
+          fromCam: camera.position.clone(),
+          fromTarget: controls.target.clone(),
+        };
+        focus = {
+          id: "sun",
+          radius: SUN_INFO.radius,
+          root: sunMesh,
+          prevWorld: wp.clone(),
+          viewDistance: SUN_INFO.viewDistance,
+          offsetDir: dir,
+        };
+        returning = null;
+        controls.enabled = false;
+        setFocusedId("sun");
+        return;
+      }
+      const moonInfo = MOONS.find((moon) => moon.id === id);
+      if (moonInfo) {
+        const mesh = moonMeshes.find((m) => m.userData.bodyId === id);
+        if (!mesh) return;
+        const wp = new THREE.Vector3();
+        mesh.getWorldPosition(wp);
+        const dir = camera.position.clone().sub(wp);
+        if (dir.lengthSq() < 1e-4) dir.set(0, 0.35, 1);
+        dir.normalize();
+        dir.y = Math.max(dir.y, 0.24);
+        dir.normalize();
+        transition = {
+          t: 0,
+          fromCam: camera.position.clone(),
+          fromTarget: controls.target.clone(),
+        };
+        focus = {
+          id,
+          radius: moonInfo.radius,
+          root: mesh,
+          prevWorld: wp.clone(),
+          viewDistance: Math.max(moonInfo.radius * 9, 0.9),
+          offsetDir: dir,
+        };
+        returning = null;
+        controls.enabled = false;
+        setFocusedId(id);
+        return;
+      }
+      const runtime = findRuntime(id);
+      if (!runtime) return;
+      const wp = new THREE.Vector3();
+      runtime.root.getWorldPosition(wp);
+      const dir = camera.position.clone().sub(wp);
+      if (dir.lengthSq() < 1e-4) dir.set(0, 0.35, 1);
+      dir.normalize();
+      dir.y = Math.max(dir.y, 0.24);
+      dir.normalize();
+      transition = {
+        t: 0,
+        fromCam: camera.position.clone(),
+        fromTarget: controls.target.clone(),
+      };
+      focus = {
+        id,
+        radius: runtime.cfg.radius,
+        root: runtime.root,
+        prevWorld: wp.clone(),
+        viewDistance: runtime.cfg.viewDistance,
+        offsetDir: dir,
+      };
+      returning = null;
+      controls.enabled = false;
+      setFocusedId(id);
+    };
+
+    const unfocus = () => {
+      if (!focus && !transition) return;
+      focus = null;
+      transition = null;
+      returning = {
+        t: 0,
+        fromCam: camera.position.clone(),
+        fromTarget: controls.target.clone(),
+      };
+      controls.enabled = false;
+      setFocusedId(null);
+    };
+    unfocusRef.current = unfocus;
+
+    // --- Ввод ------------------------------------------------------------
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const pickBody = (clientX: number, clientY: number): string | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(clickMeshes, false);
+      const hit = hits.find((h) => h.object.userData.bodyId);
+      return (hit?.object.userData.bodyId as string | undefined) ?? null;
+    };
+
+    const pointerDownState = { x: 0, y: 0, time: 0 };
+    const onPointerDown = (event: PointerEvent) => {
+      pointerDownState.x = event.clientX;
+      pointerDownState.y = event.clientY;
+      pointerDownState.time = performance.now();
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      const moved = Math.hypot(
+        event.clientX - pointerDownState.x,
+        event.clientY - pointerDownState.y
+      );
+      if (moved > 6 || performance.now() - pointerDownState.time > 450) return;
+      const id = pickBody(event.clientX, event.clientY);
+      if (id) focusPlanet(id);
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      hoveredId = pickBody(event.clientX, event.clientY);
+      renderer.domElement.style.cursor = hoveredId ? "pointer" : "grab";
+    };
+    const onDoubleClick = (event: MouseEvent) => {
+      if (!pickBody(event.clientX, event.clientY)) unfocus();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") unfocus();
+    };
+    const onControlsStart = () => {
+      userInteracting = true;
+    };
+    const onControlsEnd = () => {
+      userInteracting = false;
+    };
+
+    renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointermove", onPointerMove);
+    renderer.domElement.addEventListener("dblclick", onDoubleClick);
+    window.addEventListener("keydown", onKeyDown);
+    controls.addEventListener("start", onControlsStart);
+    controls.addEventListener("end", onControlsEnd);
+
+    // --- Размер и цикл ---------------------------------------------------
+    const resize = () => {
+      const width = container.clientWidth || 1;
+      const height = container.clientHeight || 1;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+      starMaterial.uniforms.uPixelRatio.value = Math.min(
+        window.devicePixelRatio,
+        2
+      );
+    };
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(container);
+    resize();
+
+    const clock = new THREE.Clock();
+    let simTime = 0;
+    const worldPos = new THREE.Vector3();
+    const shift = new THREE.Vector3();
+    const desired = new THREE.Vector3();
+    const tailMatrix = new THREE.Matrix4();
+    const tailDir = new THREE.Vector3();
+    const toCamDir = new THREE.Vector3();
+    const sideDir = new THREE.Vector3();
+    const tailNormal = new THREE.Vector3();
+
+    const tick = () => {
+      const delta = Math.min(clock.getDelta(), 0.05);
+      simTime += delta;
+
+      for (const runtime of planetRuntimes) {
+        const { cfg } = runtime;
+        const angle = runtime.phase + (simTime / cfg.orbitPeriod) * Math.PI * 2;
+        runtime.root.position.set(
+          Math.sin(angle) * cfg.orbitRadius,
+          0,
+          Math.cos(angle) * cfg.orbitRadius
+        );
+        runtime.mesh.rotation.y =
+          runtime.spinPhase + (simTime / cfg.spinPeriod) * Math.PI * 2;
+        const targetScale = cfg.id === hoveredId ? 1.05 : 1;
+        const scale = THREE.MathUtils.lerp(
+          runtime.root.scale.x,
+          targetScale,
+          1 - Math.pow(0.001, delta)
+        );
+        runtime.root.scale.setScalar(scale);
+      }
+      for (const { cfg, pivot } of moonPivots) {
+        const direction = cfg.retro ? -1 : 1;
+        pivot.rotation.y =
+          direction * (simTime / cfg.orbitPeriod) * Math.PI * 2;
+      }
+      for (let i = 0; i < beltCount; i++) {
+        const angle = beltAngles[i] + (simTime / beltPeriods[i]) * Math.PI * 2;
+        beltGeometry.attributes.position.setXYZ(
+          i,
+          Math.sin(angle) * beltRadii[i],
+          beltYs[i],
+          Math.cos(angle) * beltRadii[i]
+        );
+      }
+      beltGeometry.attributes.position.needsUpdate = true;
+      cometCooldown = Math.max(0, cometCooldown - delta);
+      if (cometCooldown <= 0) cometPhase += delta * COMET_SPEED;
+      const cometVisible = cometCooldown <= 0 && cometPhase < 6.4;
+      if (cometVisible) {
+        cometRoot.position.set(
+          Math.sin(cometPhase) * COMET_RADIUS,
+          27 + Math.sin(cometPhase * 1.7) * 9,
+          Math.cos(cometPhase * 0.86 + 1.2) * COMET_RADIUS
+        );
+        tailDir.copy(cometRoot.position).normalize();
+        toCamDir.copy(camera.position).sub(cometRoot.position).normalize();
+        sideDir.crossVectors(tailDir, toCamDir);
+        if (sideDir.lengthSq() < 1e-6) sideDir.set(1, 0, 0);
+        sideDir.normalize();
+        tailNormal.crossVectors(sideDir, tailDir).normalize();
+        tailMatrix.makeBasis(sideDir, tailDir, tailNormal);
+        dustTail.quaternion.setFromRotationMatrix(tailMatrix);
+        dustTail.rotateY(0.12);
+        ionTail.quaternion.setFromRotationMatrix(tailMatrix);
+        ionTail.rotateY(-0.2);
+        const presence =
+          THREE.MathUtils.smoothstep(cometPhase, 2.1, 2.9) *
+          (1 - THREE.MathUtils.smoothstep(cometPhase, 5.7, 6.4));
+        const distance = cometRoot.position.length();
+        const activity =
+          0.45 + 0.55 * (1 - THREE.MathUtils.smoothstep(distance, 47, 62));
+        const fade = presence * activity;
+        comaMaterial.uniforms.uFade.value = fade;
+        dustMaterial.uniforms.uFade.value = fade;
+        ionMaterial.uniforms.uFade.value = fade;
+        const stretch = 0.6 + 0.55 * activity;
+        dustTail.scale.y = stretch;
+        ionTail.scale.y = stretch * 1.2;
+        cometRoot.visible = fade > 0.004;
+      } else {
+        cometRoot.visible = false;
+        if (cometPhase >= 6.4) {
+          cometPhase = -0.5 + Math.random() * 0.4;
+          cometCooldown = 26 + Math.random() * 30;
+        }
+      }
+      sunMesh.rotation.y = (simTime / 960) * Math.PI * 2;
+      starMaterial.uniforms.uTime.value = simTime;
+      const camDistance = camera.position.length();
+      galaxyMaterial.opacity =
+        0.18 + 0.72 * THREE.MathUtils.smoothstep(camDistance, 55, 150);
+
+      if (focus) {
+        focus.root.getWorldPosition(worldPos);
+        if (transition) {
+          transition.t = Math.min(1, transition.t + delta / 1.15);
+          const k = easeInOutCubic(transition.t);
+          desired.copy(worldPos).addScaledVector(focus.offsetDir, focus.viewDistance);
+          camera.position.lerpVectors(transition.fromCam, desired, k);
+          controls.target.lerpVectors(transition.fromTarget, worldPos, k);
+          camera.lookAt(controls.target);
+          if (transition.t >= 1) {
+            controls.enabled = true;
+            controls.minDistance = focus.radius * 1.65;
+            controls.maxDistance = focus.viewDistance * 6;
+            focus.prevWorld.copy(worldPos);
+            transition = null;
+          }
+        } else {
+          shift.copy(worldPos).sub(focus.prevWorld);
+          camera.position.add(shift);
+          controls.target.copy(worldPos);
+          focus.prevWorld.copy(worldPos);
+          controls.update();
+        }
+      } else if (returning) {
+        returning.t = Math.min(1, returning.t + delta / 1.05);
+        const k = easeInOutCubic(returning.t);
+        camera.position.lerpVectors(returning.fromCam, HOME_POSITION, k);
+        controls.target.lerpVectors(returning.fromTarget, HOME_TARGET, k);
+        camera.lookAt(controls.target);
+        if (returning.t >= 1) {
+          controls.minDistance = 2;
+          controls.maxDistance = 175;
+          controls.enabled = true;
+          returning = null;
+        }
+      } else {
+        controls.update();
+      }
+
+      controls.autoRotate =
+        !focus &&
+        !transition &&
+        !returning &&
+        !userInteracting &&
+        !prefersReducedMotion;
+
+      renderer.render(scene, camera);
+    };
+    renderer.setAnimationLoop(tick);
+
+    return () => {
+      renderer.setAnimationLoop(null);
+      resizeObserver.disconnect();
+      window.removeEventListener("keydown", onKeyDown);
+      const dom = renderer.domElement;
+      dom.removeEventListener("pointerdown", onPointerDown);
+      dom.removeEventListener("pointerup", onPointerUp);
+      dom.removeEventListener("pointermove", onPointerMove);
+      dom.removeEventListener("dblclick", onDoubleClick);
+      controls.removeEventListener("start", onControlsStart);
+      controls.removeEventListener("end", onControlsEnd);
+      controls.dispose();
+      for (const item of disposables) item.dispose();
+      renderer.dispose();
+      dom.remove();
+    };
+  }, []);
+
+  const focused = focusedId
+    ? ALL_BODIES.find((body) => body.id === focusedId) ?? null
+    : null;
+
+  return (
+    <div className="absolute inset-0">
+      <div
+        ref={containerRef}
+        className="absolute inset-0"
+        role="img"
+        aria-label="Интерактивная 3D-модель Солнечной системы"
+      />
+
+      {focused && (
+        <aside
+          aria-live="polite"
+          className="absolute bottom-4 left-4 right-4 z-20 max-h-[44vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#050b18]/85 p-5 text-white shadow-[0_8px_40px_rgba(0,0,0,0.6)] backdrop-blur-md md:bottom-6 md:right-auto md:top-28 md:max-h-none md:w-[340px]"
+        >
+          <div className="flex items-center gap-2.5">
+            <span
+              className="h-2.5 w-2.5 rounded-full"
+              style={{
+                backgroundColor: focused.accent,
+                boxShadow: `0 0 12px ${focused.accent}`,
+              }}
+            />
+            <p className="text-[11px] uppercase tracking-[0.22em] text-white/50">
+              {focused.tagline}
+            </p>
+          </div>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight">
+            {focused.name}
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-white/65">
+            {focused.overview}
+          </p>
+          <dl className="mt-4 space-y-1.5">
+            {focused.facts.map(([label, value]) => (
+              <div
+                key={label}
+                className="flex items-baseline justify-between gap-4 border-b border-white/5 pb-1.5 text-[13px] last:border-0"
+              >
+                <dt className="shrink-0 text-white/45">{label}</dt>
+                <dd className="text-right font-medium text-white/90">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <button
+            type="button"
+            onClick={() => unfocusRef.current?.()}
+            className="mt-4 w-full cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-white/90 transition-colors hover:border-white/30 hover:bg-white/10"
+          >
+            Вернуться к обзору системы
+          </button>
+        </aside>
+      )}
+
+      <p className="pointer-events-none absolute bottom-5 right-5 z-10 hidden text-xs tracking-wide text-white/35 md:block">
+        Клик по планете — приближение · Esc — общий вид · колесо — масштаб
+      </p>
+    </div>
+  );
+}
